@@ -1,5 +1,3 @@
-<img width="199" height="482" alt="image" src="https://github.com/user-attachments/assets/ca94e0ad-cb1b-4d22-a5e5-77a17075595c" /># DKSE 0.2.0
-
 DKSE 是只读的本地磁盘空间分析工具，提供硬盘概览、文件夹占用排行、文件类型统计和最大文件 Top 50。扫描核心使用 Python 标准库，桌面界面采用 PySide6 Essentials
 
 ## Windows x64 候选版
