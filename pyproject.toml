@@ -1,0 +1,28 @@
+[build-system]
+requires = ["setuptools>=77.0.3"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "dkse"
+version = "0.2.0"
+description = "Read-only local disk space analyzer"
+readme = "README.md"
+license = "Apache-2.0"
+license-files = ["LICENSE", "THIRD_PARTY_NOTICES.md"]
+requires-python = ">=3.12"
+dependencies = []
+
+[project.optional-dependencies]
+desktop = ["PySide6-Essentials>=6.8,<7"]
+
+[project.scripts]
+dkse = "dkse.__main__:main"
+
+[project.gui-scripts]
+dkse-gui = "dkse.desktop:main"
+
+[tool.setuptools.packages.find]
+include = ["dkse*"]
+
+[tool.setuptools.package-data]
+dkse = ["dkse.ico"]

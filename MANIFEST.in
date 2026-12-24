@@ -1,0 +1,9 @@
+include launch.cmd
+include LICENSE
+include .gitignore
+include .gitattributes
+include THIRD_PARTY_NOTICES.md
+include tools/windows/*.py
+include tools/windows/requirements.txt
+include docs/*.md
+include tests/*.py
