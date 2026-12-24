@@ -21,6 +21,12 @@ python -m venv .venv
 完成上述安装后也可双击 `launch.cmd` 启动。把单个文件夹拖到应用窗口或 `launch.cmd` 图标上即可扫描。也可以用 `.\.venv\Scripts\python.exe -B -m dkse.desktop "E:\My Folder"` 带路径启动。未传路径时显示硬盘概览。启动时传入多个目录或无法识别的选项，程序会打开概览并在底部提示重新选择，不会自动扫描。
 
 窗口、任务栏和侧栏共用 [DKSE 图标](dkse/dkse.ico)。本机的 `DKSE.lnk` 快捷方式使用当前项目的绝对路径，仅供本机使用。源码包和 wheel 包含图标，不包含该快捷方式。
+## 界面预览
+
+<img width="925" height="655" alt="硬盘状态" src="https://github.com/user-attachments/assets/99470a6a-4d77-4357-8626-14b5f737648b" />
+
+<img width="926" height="651" alt="扫描分析" src="https://github.com/user-attachments/assets/955119c5-10dc-4d1a-8324-1088df32fcd7" />
+
 
 ## 功能
 
