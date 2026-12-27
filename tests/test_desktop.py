@@ -695,14 +695,14 @@ class DesktopTests(unittest.TestCase):
 
     def test_sorted_folders_keep_selection_links_and_real_paths(self):
         w = self.window
-        w.show_page(1)
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
             child = root / "alpha"
             child.mkdir()
             (child / "small").write_bytes(b"x")
             (root / "large").write_bytes(b"123")
-            w.display_result(scan(root))
+            w.scan_path(folder)
+            self.wait_for_scan()
             self.app.processEvents()
             table = w.folder_table
             table.view.setCurrentIndex(table.model.index(1, 2))
@@ -716,7 +716,7 @@ class DesktopTests(unittest.TestCase):
             w.scan_folder(table.view.currentIndex())
             self.assertIsNone(w.job)
             w.activate_folder_link(table.model.index(0, 0))
-            self.wait_for_scan()
+            self.assertIsNone(w.job)
             self.assertEqual(w.result_data.root_path, str(child))
             self.assertFalse(table.model.is_link(table.model.index(0, 0)))
 
@@ -868,24 +868,25 @@ class DesktopTests(unittest.TestCase):
         self.window.language_picker.setCurrentIndex(1)
         self.assertIs(self.window.findChild(QStatusBar), before)
 
-    def test_enter_scans_selected_real_folder_only(self):
+    def test_enter_browses_selected_real_folder_only(self):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
             child = root / "sub"
             child.mkdir()
             (child / "file").write_bytes(b"123")
             (root / "file").write_bytes(b"1")
-            self.window.show_page(1)
-            self.window.display_result(scan(root))
+            self.window.scan_path(folder)
+            self.wait_for_scan()
             table = self.window.folder_table
             table.view.setFocus()
             self.app.processEvents()
             table.view.setCurrentIndex(table.model.index(1, 0))
             QTest.keyClick(table.view, Qt.Key.Key_Return)
             self.assertIsNone(self.window.job)
+            self.assertEqual(self.window.result_data.root_path, folder)
             table.view.setCurrentIndex(table.model.index(0, 2))
             QTest.keyClick(table.view, Qt.Key.Key_Return)
-            self.wait_for_scan()
+            self.assertIsNone(self.window.job)
             self.assertEqual(self.window.result_data.root_path, str(child))
 
     def test_overview_selection_and_details(self):
@@ -935,10 +936,11 @@ class DesktopTests(unittest.TestCase):
             child.mkdir()
             (child / "inside.txt").write_text("abc")
             (root / "root.txt").write_text("x")
-            self.window.show_page(1)
-            self.window.display_result(scan(root))
-            self.window.set_busy(False)
+            self.window.scan_path(folder)
+            self.wait_for_scan()
             self.app.processEvents()
+            original = self.window.result_data
+            (child / "later.txt").write_bytes(b"added after the scan")
             # The synthetic root-files group copies the actual root, but cannot drill in.
             table = self.window.folder_table
             root_index = next(i for i, row in enumerate(self.window.result_data.folders) if not row.path)
@@ -966,19 +968,135 @@ class DesktopTests(unittest.TestCase):
             self.assertEqual(table.view.viewport().cursor().shape(), Qt.CursorShape.PointingHandCursor)
             QTest.mouseClick(table.view.viewport(), Qt.MouseButton.LeftButton,
                              pos=table.view.visualRect(name_index).center())
-            self.assertFalse(table.view.isEnabled())
-            self.assertFalse(self.window.up.isEnabled())
-            self.wait_for_scan()
+            self.assertIsNone(self.window.job)
+            self.assertTrue(table.view.isEnabled())
+            self.assertTrue(self.window.up.isEnabled())
+            self.assertTrue(self.window.export_csv.isEnabled())
             self.assertEqual(self.window.result_data.root_path, str(child))
             self.assertEqual(self.window.result_data.file_count, 1)
             self.window.large_table.view.setCurrentIndex(self.window.large_table.model.index(0, 0))
             self.assertEqual(self.window.result_path(self.window.large_table), str(child / "inside.txt"))
+            report = root / "child.md"
+            with patch("dkse.gui.QFileDialog.getSaveFileName", return_value=(str(report), "")):
+                self.window.export("md")
+            text = report.read_text(encoding="utf-8")
+            self.assertIn("inside.txt", text)
+            self.assertNotIn("later.txt", text)
+            self.assertNotIn("root.txt", text)
             # Parent navigation follows the displayed result, not an unscanned path edit.
             self.window.path.setText("unscanned-path")
             self.window.up.click()
+            self.assertIsNone(self.window.job)
+            self.assertEqual(self.window.result_data, original)
+            self.assertEqual(self.window.path.text(), folder)
+            self.assertEqual(self.window.start.text(), "重新扫描")
+
+    def test_nested_navigation_reuses_one_scan_until_explicit_rescan(self):
+        w = self.window
+        table = w.folder_table
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            nested = root / "child" / "nested"
+            nested.mkdir(parents=True)
+            file = nested / "small.txt"
+            file.write_bytes(b"abc")
+            w.scan_path(folder)
             self.wait_for_scan()
-            self.assertEqual(self.window.result_data.root_path, str(root))
-            self.assertEqual(self.window.result_data.file_count, 2)
+            file.write_bytes(b"changed")
+            # A failed attempt to load another directory must leave navigation usable.
+            w.scan_path(str(root / "missing"))
+            self.wait_for_scan()
+            with patch("dkse.scanner.os.scandir", side_effect=AssertionError("unexpected rescan")):
+                for target in (nested.parent, nested):
+                    table.view.setFocus()
+                    table.view.setCurrentIndex(table.model.index(0, 0))
+                    self.app.processEvents()
+                    QTest.keyClick(table.view, Qt.Key.Key_Return)
+                    self.assertIsNone(w.job)
+                    self.assertEqual(w.path.text(), str(target))
+                    self.assertEqual(w.result_data.total_size, 3)
+                for key, modifier in ((Qt.Key.Key_Backspace, Qt.KeyboardModifier.NoModifier),
+                                      (Qt.Key.Key_Up, Qt.KeyboardModifier.AltModifier)):
+                    QTest.keyClick(table.view, key, modifier)
+                    self.assertIsNone(w.job)
+                self.assertEqual(w.result_data.root_path, folder)
+            w.start.click()
+            self.wait_for_scan()
+            w.activate_folder_link(table.model.index(0, 0))
+            self.assertIsNone(w.job)
+            self.assertEqual(w.result_data.root_path, str(nested.parent))
+            self.assertEqual(w.result_data.total_size, 7)
+
+    def test_folder_view_ranks_its_own_files_and_counts_only_its_own_skips(self):
+        w = self.window
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            child = root / "child"
+            sub = child / "sub"
+            sub.mkdir(parents=True)
+            (child / "empty").mkdir()
+            (sub / "blocked").mkdir()
+            (root / "blocked").mkdir()
+            for i in range(52):
+                (root / f"{i}.bin").write_bytes(b"big")
+                (sub / f"{i:02}.TXT").write_bytes(b"x")
+            (child / "README").touch()
+            original = os.scandir
+
+            def listing(path):
+                if Path(path).name == "blocked":
+                    raise PermissionError("denied")
+                return original(path)
+
+            with patch("dkse.scanner.os.scandir", side_effect=listing):
+                w.scan_path(folder)
+                self.wait_for_scan()
+            self.assertEqual(w.result_data.warning_count, 2)
+            self.assertTrue(all(f.name.endswith(".bin") for f in w.result_data.large_files))
+            w.activate_folder_link(w.folder_table.model.index(1, 0))
+            self.assertIsNone(w.job)
+            result = w.result_data
+            self.assertEqual((result.total_size, result.file_count, result.folder_count), (52, 53, 3))
+            self.assertEqual([(f.path, f.size, f.percentage) for f in result.folders],
+                             [(str(sub), 52, 100.0), ("", 0, 0.0)])
+            self.assertEqual([(g.extension, g.file_count) for g in result.file_types], [("txt", 52), ("", 1)])
+            self.assertEqual([f.name for f in result.large_files], [f"{i:02}.TXT" for i in range(2, 52)])
+            self.assertEqual(result.warning_count, 1)
+            self.assertEqual([item.path for item in result.warnings], [str(sub / "blocked")])
+            self.assertTrue(w.warning_button.isEnabled())
+            self.addCleanup(w.language_picker.setCurrentIndex, 0)
+            for index, text in ((0, "上次扫描结果"), (1, "Previous scan"), (2, "前回のスキャン結果")):
+                w.language_picker.setCurrentIndex(index)
+                self.assertIn(text, w.status.text())
+                self.assertIn("1", w.status.text())
+                self.assertIs(w.result_data, result)
+
+    def test_explicit_scan_in_folder_menu_reads_changes_and_resets_scan_scope(self):
+        w = self.window
+        with tempfile.TemporaryDirectory() as folder:
+            child = Path(folder) / "child"
+            child.mkdir()
+            file = child / "file"
+            file.write_bytes(b"old")
+            w.scan_path(folder)
+            self.wait_for_scan()
+            file.write_bytes(b"updated")
+            table = w.folder_table
+
+            def choose_scan():
+                menu = self.app.activePopupWidget()
+                menu.close()
+                next(a for a in menu.actions() if a.text() == "扫描此文件夹").trigger()
+
+            QTimer.singleShot(50, choose_scan)
+            w.result_menu(table, table.view.visualRect(table.model.index(0, 0)).center())
+            self.wait_for_scan()
+            self.assertEqual(w.result_data.root_path, str(child))
+            self.assertEqual(w.result_data.total_size, 7)
+            (Path(folder) / "other").write_bytes(b"x")
+            w.up.click()
+            self.wait_for_scan()
+            self.assertEqual(w.result_data.total_size, 8)
 
     def test_folder_context_menu_opens_explorer_only_when_chosen(self):
         with tempfile.TemporaryDirectory(prefix="dkse-explorer-") as folder:

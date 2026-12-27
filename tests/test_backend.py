@@ -18,7 +18,7 @@ from unittest.mock import patch
 from dkse import ScanJob, scan
 from dkse.__main__ import main
 from dkse.models import LargeFile
-from dkse.scanner import _is_link
+from dkse.scanner import ScanSnapshot, _is_link
 
 
 class ScanTests(unittest.TestCase):
@@ -258,6 +258,43 @@ class ScanTests(unittest.TestCase):
         self.assertEqual((result.file_count, result.total_size), (3, 6))
         self.assertEqual(sum(item.size for item in result.folders), 6)
         self.assertEqual(snapshots[-1].total_size, 6)
+
+    def test_cancelled_snapshot_rolls_up_the_active_branch_and_marks_it_partial(self):
+        for i in range(5):
+            self.put(f"child/deep/{i}.txt", 2)
+        cancel = Event()
+        snapshot = ScanSnapshot()
+        updates = []
+
+        def progress(update):
+            updates.append(update)
+            if update.file_count == 2:
+                cancel.set()
+
+        root = scan(self.root, snapshot=snapshot, cancel_event=cancel,
+                    on_progress=progress, progress_interval=0)
+        self.assertEqual((updates[-1].total_size, updates[-1].folder_count), (4, 2))
+        for result, folders in ((root, 2), (snapshot.get(str(self.root / "child")), 1),
+                                (snapshot.get(str(self.root / "child/deep")), 0)):
+            self.assertTrue(result.was_cancelled)
+            self.assertEqual((result.file_count, result.total_size, result.folder_count), (2, 4, folders))
+            self.assertEqual(result.folders[0].size, 4)
+
+    def test_snapshot_ranks_ties_across_siblings_and_excludes_other_branches(self):
+        for prefix in ("a", "b"):
+            for i in range(30):
+                self.put(f"{prefix}/{i:02}.txt", 1)
+        self.put("b/nested/zero", 0)
+        snapshot = ScanSnapshot()
+        result = scan(self.root, snapshot=snapshot)
+        self.assertEqual([f.path for f in result.large_files],
+                         [str(self.root / "a" / f"{i:02}.txt") for i in range(10, 30)] +
+                         [str(self.root / "b" / f"{i:02}.txt") for i in range(30)])
+        self.assertEqual(snapshot.get(str(self.root / "a")).file_count, 30)
+        child = snapshot.get(str(self.root / "b"))
+        self.assertEqual((child.file_count, child.folder_count), (31, 1))
+        self.assertEqual([(f.name, f.size) for f in child.folders if f.path], [("nested", 0)])
+        self.assertEqual(snapshot.get(str(self.root / "b/nested")).file_types[0].percentage, 0)
 
     def test_permission_error_does_not_abort_other_directories(self):
         self.put("blocked/file", 100)

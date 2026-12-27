@@ -1,4 +1,4 @@
-# DKSE 0.2.0 构建和分发
+# DKSE 0.2.1 构建和分发
 
 DKSE 采用 [Apache-2.0](../LICENSE)。安装目录中保留 LICENSE.txt 和 THIRD_PARTY_NOTICES.txt。wheel 的 dist-info/licenses 目录及各源码包内附同一份许可和第三方声明。该许可仅适用于 DKSE 自身，第三方库和上游源码保留原许可证。
 
@@ -19,15 +19,15 @@ python -m venv build/pack-env
 
 ## 候选文件
 
-输出目录为 `dist/DKSE-0.2.0-candidate/`。构建脚本按维护文件清单生成源码快照，从同一快照构建 wheel 和 sdist，并在复制前执行发行包测试。两个 Python 包也会同步至 dist 根目录。单独运行发行测试时使用构建环境执行 `python -B tests/test_release.py -v`。
+输出目录为 `dist/DKSE-0.2.1-candidate/`。构建脚本按维护文件清单生成源码快照，从同一快照构建 wheel 和 sdist，并在复制前执行发行包测试。两个 Python 包也会同步至 dist 根目录。单独运行发行测试时使用构建环境执行 `python -B tests/test_release.py -v`。
 
 | 文件 | 内容 |
 | --- | --- |
-| `DKSE-0.2.0-windows-x64.msi` | 当前用户的 Windows 桌面安装包，默认安装在 `%LOCALAPPDATA%\Programs\DKSE`。不修改 PATH。 |
-| `DKSE-0.2.0-source.zip` | 可独立使用的项目源码、图标、测试、设计说明、构建脚本和第三方声明。 |
-| `DKSE-0.2.0-Qt-sources.zip` | 对应的 Qt Base、PySide 和 Shiboken 官方源码及摘要。 |
-| `dkse-0.2.0.tar.gz` | Python 源码发行包。 |
-| `dkse-0.2.0-py3-none-any.whl` | Python wheel，桌面组件可选。 |
+| `DKSE-0.2.1-windows-x64.msi` | 当前用户的 Windows 桌面安装包，默认安装在 `%LOCALAPPDATA%\Programs\DKSE`。不修改 PATH。 |
+| `DKSE-0.2.1-source.zip` | 可独立使用的项目源码、图标、测试、设计说明、构建脚本和第三方声明。 |
+| `DKSE-0.2.1-Qt-sources.zip` | 对应的 Qt Base、PySide 和 Shiboken 官方源码及摘要。 |
+| `dkse-0.2.1.tar.gz` | Python 源码发行包。 |
+| `dkse-0.2.1-py3-none-any.whl` | Python wheel，桌面组件可选。 |
 | `LICENSE.txt` | DKSE 的 Apache-2.0 许可全文。 |
 | `THIRD_PARTY_NOTICES.txt` | 组件、版权、许可、对应源码和替换库的方法。也可从安装后的开始菜单打开。 |
 | `SHA256SUMS.txt` | 上述文件的 SHA-256 摘要。可用 `Get-FileHash` 对照。 |
@@ -42,7 +42,7 @@ python -m venv build/pack-env
 ## 安装、升级与卸载
 
 - 目标系统按 [Qt 6.10 Windows 支持矩阵](https://doc.qt.io/qt-6.10/windows.html) 选取。首次安装和升级前，MSI 在系统 64 位目录检查 MSVCP140、MSVCP140_1、MSVCP140_2、VCRUNTIME140、VCRUNTIME140_1 五个 DLL。检查只确认文件存在。若文件过旧或损坏，请安装或修复[微软官方 x64 运行库](https://aka.ms/vc14/vc_redist.x64.exe)。Python 启动前的加载失败由 Windows 报告。
-- 版本升级沿用 UpgradeCode。按 [ICE61](https://learn.microsoft.com/en-us/windows/win32/msi/ice61) 仅移除严格更低的版本，同版其他构建和更高版本只检测并阻止覆盖。已安装的同一产品仍可修复或卸载。试装过其他 0.2.0 候选包时，请先卸载旧候选。旧安装包的既有行为无法追溯修改。
+- 版本升级沿用 UpgradeCode。按 [ICE61](https://learn.microsoft.com/en-us/windows/win32/msi/ice61) 仅移除严格更低的版本，同版其他构建和更高版本只检测并阻止覆盖。已安装的同一产品仍可修复或卸载。试装过其他 0.2.1 候选包时，请先卸载同版本的旧候选。旧安装包的既有行为无法追溯修改。
 - 从 Windows 已安装的应用中卸载。用户语言与引导偏好保留在 `%APPDATA%\DKSE\DKSE.ini`。卸载后可按需手动移除。
 
 ## 正式发布前

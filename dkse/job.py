@@ -3,7 +3,7 @@ from concurrent.futures import Future
 from threading import Event, Lock, Thread
 
 from .models import ScanProgress, ScanResult
-from .scanner import scan
+from .scanner import ScanSnapshot, scan
 
 
 class ScanJob:
@@ -20,19 +20,23 @@ class ScanJob:
         self._progress: ScanProgress | None = None
         self._future: Future[ScanResult] = Future()
         self._started = False
+        self.snapshot: ScanSnapshot | None = None
 
-    def start(self) -> "ScanJob":
+    def start(self, *, keep_folders: bool = False) -> "ScanJob":
         with self._lock:
             if self._started:
                 raise RuntimeError("此扫描任务已启动，请为重新扫描创建新任务")
             self._started = True
+            if keep_folders:
+                self.snapshot = ScanSnapshot()
         Thread(target=self._run, name="dkse-scan", daemon=True).start()
         return self
 
     def _run(self) -> None:
         self._future.set_running_or_notify_cancel()
         try:
-            result = scan(self._root_path, cancel_event=self._cancel, on_progress=self._update)
+            result = scan(self._root_path, cancel_event=self._cancel, on_progress=self._update,
+                          snapshot=self.snapshot)
         except BaseException as error:
             self._future.set_exception(error)
         else:

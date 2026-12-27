@@ -32,7 +32,7 @@ FOLDER_TIP = "onboarding/folderTipDismissed"
 FILE_TIP = "onboarding/fileTipDismissed"
 EMPTY_TIP = "onboarding/emptyTipDismissed"
 SCAN_TIPS = {
-    FOLDER_TIP: "点击排行中的蓝色名称，扫描该文件夹里的文件和子目录。\n右键点击文件夹名，可在文件资源管理器中打开。",
+    FOLDER_TIP: "点击蓝色名称，直接查看该文件夹里的文件和子目录。\n右键点击文件夹名，可在文件资源管理器中打开。",
     FILE_TIP: "在「最大文件」中右键点击文件，\n选择「在文件资源管理器中定位」即可选中它。",
     EMPTY_TIP: "没有可显示的文件。拖入其他文件夹即可开始新扫描。",
 }
@@ -136,7 +136,7 @@ class TableModel(QAbstractTableModel):
             if role == Qt.ItemDataRole.ForegroundRole:
                 return QBrush(QColor("#3B82C4"))
             if role == Qt.ItemDataRole.ToolTipRole:
-                return translated(msg("单击进入并扫描此文件夹")) + "\n" + str(row[1])
+                return translated(msg("单击查看此文件夹的扫描结果")) + "\n" + str(row[1])
         if role in (Qt.ItemDataRole.DisplayRole, Qt.ItemDataRole.ToolTipRole):
             return str(translated(row[index.column()]))
         if role == Qt.ItemDataRole.TextAlignmentRole:
@@ -334,6 +334,7 @@ class MainWindow(QMainWindow):
         self.setMinimumSize(1000, 720)
         self.job = None
         self.result_data = None
+        self.snapshot = None
         self.drive_future = None
         self.partition_buttons = []
         self.closing = False
@@ -380,7 +381,7 @@ class MainWindow(QMainWindow):
         bind(self.language_picker, "toolTip", "语言")
         self.language_picker.currentIndexChanged.connect(self.change_language)
         nav.addWidget(self.language_picker)
-        nav.addWidget(label("v0.2 · Python Edition", "muted"))
+        nav.addWidget(label("v0.2.1 · Python Edition", "muted"))
         shell.addWidget(sidebar)
         self.pages = QStackedWidget()
         shell.addWidget(self.pages, 1)
@@ -581,7 +582,7 @@ class MainWindow(QMainWindow):
         box.addLayout(row)
         self.up = button("↑ 返回上一级", self.scan_parent)
         self.up.setEnabled(False)
-        bind(self.up, "toolTip", "返回上一级目录并重新扫描")
+        bind(self.up, "toolTip", "返回上一级目录。超出本次扫描范围时会开始新扫描。")
         self.scan_tip = QFrame()
         self.scan_tip.setObjectName("scanTip")
         tip = QHBoxLayout(self.scan_tip)
@@ -662,7 +663,7 @@ class MainWindow(QMainWindow):
             table.view.customContextMenuRequested.connect(
                 lambda point, t=table: self.result_menu(t, point))
             table.bind_copy(lambda checked=False, t=table: self.copy_result_path(t))
-        bind(self.folder_table.view, "toolTip", "单击蓝色名称进入扫描；右键打开菜单，可在文件资源管理器中打开；Ctrl+C 复制路径")
+        bind(self.folder_table.view, "toolTip", "单击蓝色名称查看结果。右键可在文件资源管理器中打开。Ctrl+C 复制路径。")
         bind(self.large_table.view, "toolTip", "右键定位文件或复制完整路径。Ctrl+C 复制路径。")
         horizontal.addWidget(self.folder_table)
         horizontal.addWidget(self.type_table)
@@ -794,7 +795,18 @@ class MainWindow(QMainWindow):
             return
         root = Path(self.result_data.root_path)
         if root.parent != root:
-            self.scan_path(str(root.parent))
+            self.browse_result(str(root.parent))
+
+    def browse_result(self, path):
+        if self.job is not None or self.closing:
+            return
+        result = self.snapshot.get(path) if self.snapshot is not None else None
+        if result is None:
+            # Going above the original scan root needs a new scan.
+            self.scan_path(path)
+            return
+        self.display_result(result, self.snapshot, browsing=True)
+        self.update_scan_button()
 
     def activate_folder_link(self, index):
         if self.folder_table.model.is_link(index):
@@ -805,7 +817,7 @@ class MainWindow(QMainWindow):
             return
         item = self.folder_table.model.record(index)
         if item and item.path:
-            self.scan_path(item.path)
+            self.browse_result(item.path)
 
     def result_path(self, table):
         if self.result_data is None or self.job is not None:
@@ -872,9 +884,10 @@ class MainWindow(QMainWindow):
         copy.triggered.connect(lambda: self.copy_result_path(table))
         copy.setEnabled(bool(self.result_path(table)))
         if table is self.folder_table and self.result_data is not None:
+            target = table.model.record(index).path
             scan_action = menu.addAction(translated(msg("扫描此文件夹")))
-            scan_action.setEnabled(bool(table.model.record(index).path))
-            scan_action.triggered.connect(lambda: self.scan_folder(index))
+            scan_action.setEnabled(bool(target))
+            scan_action.triggered.connect(lambda: self.scan_path(target))
         menu.exec(table.view.viewport().mapToGlobal(point))
         menu.deleteLater()
 
@@ -887,7 +900,7 @@ class MainWindow(QMainWindow):
             return
         # The worker checks and opens the root before its first progress event.
         # Until then keep all previous rows and metrics, with actions locked.
-        self.job = ScanJob(path).start()
+        self.job = ScanJob(path).start(keep_folders=True)
         self.start_polling()
         self.scan_tip.hide()
         if self.result_data is None:
@@ -898,6 +911,7 @@ class MainWindow(QMainWindow):
 
     def clear_results(self):
         self.result_data = None
+        self.snapshot = None
         self.warning_button.setEnabled(False)
         bind(self.warning_button, "text", "跳过项详情")
         for table in (self.folder_table, self.type_table, self.large_table):
@@ -938,7 +952,7 @@ class MainWindow(QMainWindow):
                 self.current_path.set_path(progress.current_path)
             if self.job.done:
                 try:
-                    self.display_result(self.job.result())
+                    self.display_result(self.job.result(), self.job.snapshot)
                 except Exception as error:
                     failure = msg("扫描失败：{0}", error_message(error))
                     if self.result_data is not None:
@@ -956,8 +970,9 @@ class MainWindow(QMainWindow):
         if self.drive_future is None and self.job is None:
             self.timer.stop()
 
-    def display_result(self, result):
+    def display_result(self, result, snapshot=None, *, browsing=False):
         self.result_data = result
+        self.snapshot = snapshot
         self.path.setText(result.root_path)
         self.update_parent_button(self.job is not None)
         self.set_metrics(result.total_size, result.file_count, result.folder_count, result.elapsed_seconds)
@@ -973,9 +988,11 @@ class MainWindow(QMainWindow):
             [(x.name, x.path, size_text(x.size), msg(modified_text(x.modified_at))) for x in result.large_files],
             records=result.large_files,
         )
-        state = msg("已取消 · 结果不完整") if result.was_cancelled else (
-            msg("扫描完成 · {0} 个跳过项，结果不完整", f"{result.warning_count:,}") if result.warning_count else msg("扫描完成")
-        )
+        state = msg("上次扫描结果" if browsing else "扫描完成")
+        if result.was_cancelled:
+            state = msg("已取消 · 结果不完整")
+        elif result.warning_count:
+            state = msg("{0} · {1} 个跳过项，结果不完整", state, f"{result.warning_count:,}")
         bind(self.status, "text", state)
         self.current_path.set_path(result.root_path)
         bind(self.warning_button, "text", msg("跳过项详情 · {0}", f"{result.warning_count:,}"))
