@@ -24,6 +24,12 @@ python -m venv .venv
 
 窗口、任务栏和侧栏共用 [DKSE 图标](dkse/dkse.ico)。本机的 `DKSE.lnk` 快捷方式使用当前项目的绝对路径，仅供本机使用。源码包和 wheel 包含图标，不包含该快捷方式。
 
+## 界面预览
+
+<img width="925" height="655" alt="硬盘状态" src="https://github.com/user-attachments/assets/99470a6a-4d77-4357-8626-14b5f737648b" />
+
+<img width="926" height="651" alt="扫描分析" src="https://github.com/user-attachments/assets/955119c5-10dc-4d1a-8324-1088df32fcd7" />
+
 ## 功能
 
 - 硬盘概览：型号、连接、介质类型、分区与容量；详情不可用时降级显示逻辑卷容量
@@ -83,3 +89,5 @@ Python 的 `FileTypeStat.extension` 以空字符串表示无扩展名。为兼�
 - 跳过项窗口及报告的原因说明随界面语言切换，区分权限不足、路径过长、链接与离线占位项等情况。
 
 - 文件夹排行中右键选择“在文件资源管理器中打开”可打开该目录。“根目录文件”汇总行打开当前显示的目录。
+
+利用kiro+codex做的轻量化磁盘管理软件，欢迎使用
